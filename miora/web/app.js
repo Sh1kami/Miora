@@ -1,7 +1,7 @@
 "use strict";
 const $=s=>document.querySelector(s), el=(tag,txt,cls)=>{let n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
 let token=location.hash.slice(1)||sessionStorage.getItem("miora-session")||"";if(token){sessionStorage.setItem("miora-session",token);history.replaceState(null,"",location.pathname)}
-let state=null,page="connections",edit=null,selection=null,filter="all",store="steam",steamPreview=null,manifestSource="steam";
+let state=null,page="connections",edit=null,selection=null,filter="all",store="steam",steamPreview=null,manifestSource="steam",backupPreview=null;
 async function api(path,payload){let opts={headers:{"X-Miora-Session":token}};if(payload!==undefined){opts.method="POST";opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify(payload)}let r=await fetch(path,opts);let v=await r.json();if(!r.ok)throw Error(v.error||"Ошибка");return v}
 function note(s){$("#notice").textContent=s}
 const btn=(text,action,cls)=>{let b=el("button",text,cls);b.type="button";b.addEventListener("click",()=>Promise.resolve(action()).catch(e=>note(e.message)));return b};
@@ -28,12 +28,34 @@ $("#steamConfirm").onclick=async()=>{try{
  let x=await api("/api/"+manifestSource+"/confirm",{preview:steamPreview,appids:ids});
  $("#steamPreview").close();steamPreview=null;await reload();go("library");note("Добавлено: "+x.added+"; уже есть: "+x.duplicates+".")
 }catch(e){$("#steamSkipped").textContent=e.message}};
+async function exportBackup(){
+ if(!confirm("Сохранить переносимую копию названий игр и избранного без путей EXE и аккаунтов?"))return;
+ const data=await api("/api/backup/export"),blob=new Blob([JSON.stringify(data)],{type:"application/json"});
+ const url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="Miora-library.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ note("Копия подготовлена для сохранения.")
+}
+async function previewBackup(file){
+ if(!file)return;
+ if(file.size>1048576)throw Error("Максимальный размер копии — 1 МиБ.");
+ let x=await api("/api/backup/preview",{text:await file.text()});
+ backupPreview=x.preview;$("#backupSummary").textContent="Всего: "+x.total+" · к добавлению: "+x.new+" · уже есть: "+x.existing+". Показаны первые 20 записей.";
+ let list=$("#backupRows");list.replaceChildren();for(let row of x.sample)list.append(el("li",row.title+" · "+row.source));
+ $("#backupConfirm").disabled=!x.new;$("#backupPreview").showModal()
+}
+$("#backupCancel").onclick=()=>{$("#backupPreview").close();backupPreview=null};
+$("#backupConfirm").onclick=async()=>{try{
+ let x=await api("/api/backup/confirm",{preview:backupPreview});$("#backupPreview").close();backupPreview=null;await reload();go("library");note("Добавлено: "+x.added+"; уже есть: "+x.duplicates+".")
+}catch(e){$("#backupSummary").textContent=e.message}};
 function render(){if(!state)return;let v=$("#view");v.replaceChildren();document.querySelectorAll("[data-page]").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));let gameRows=state.games.filter(g=>g.title.toLocaleLowerCase("ru").includes($("#search").value.toLocaleLowerCase("ru")));
 if(page==="home"){let hero=el("div",undefined,"hero"),recent=state.games.filter(g=>g.last_launch).sort((a,b)=>b.last_launch.localeCompare(a.last_launch))[0];hero.append(el("span","ВАШЕ ИГРОВОЕ ПРОСТРАНСТВО","eyebrow"),el("h1",recent?recent.title:"Игры рядом"),el("p",recent?"Последний реальный запуск.":"Подключайте источники по мере поддержки или добавьте локальную игру. Никакой регистрации."),actions(btn("Добавить игру",()=>openEditor(),"primary"),btn("Источники",()=>go("connections"))));v.append(hero,el("h2","Ваша библиотека"),cards(gameRows));}
 else if(page==="library"){v.append(el("h1","Библиотека"));let t=el("div",undefined,"toolbar");t.append(btn("Добавить игру",()=>openEditor(),"primary"),btn("Все",()=>{filter="all";render()}),btn("Избранное",()=>{filter="favorite";render()}),btn("Локальный EXE",()=>{filter="available";render()}),btn("Steam",()=>{filter="steam";render()}),btn("Epic Games",()=>{filter="epic";render()}));v.append(t,cards(gameRows.filter(g=>filter==="all"||filter==="favorite"&&g.favorite||filter==="available"&&g.available||filter==="steam"&&g.source==="steam"||filter==="epic"&&g.source==="epic")))}
 else if(page==="connections"){v.append(el("h1","Подключения"),el("p","Аккаунт Miora не требуется. На этом этапе доступна локальная библиотека; магазин не считается подключённым после открытия сайта."));if(!state.started)v.append(actions(btn("Продолжить без подключения",()=>go("home"),"primary"),btn("Добавить локальную игру",()=>openEditor())));let grid=el("div",undefined,"grid providers");state.providers.forEach(p=>{let c=el("article",undefined,"card");c.append(el("div",p.name,"provider-mark"),el("p","Аккаунт не подключён"),el("p",p.note),storeLink(p));if(p.id==="steam"||p.id==="epic"){let b=btn("Читать локальные манифесты",()=>chooseManifest(p.id));b.disabled=!state.nativePicker;c.append(b)}grid.append(c)});v.append(grid)}
 else if(page==="stores"){v.append(el("h1","Магазины"));let t=el("div",undefined,"toolbar");state.providers.forEach(p=>t.append(btn(p.name,()=>{store=p.id;render()},store===p.id?"primary":undefined)));let p=state.providers.find(p=>p.id===store),c=el("div",undefined,"hero");c.append(el("span","ОФИЦИАЛЬНЫЙ ПРОДАВЕЦ","eyebrow"),el("h1",p.name),el("p","Цены и лицензии не подтверждены. Просмотр, выбор и покупка остаются на официальном сайте."),storeLink(p));v.append(t,c)}
 else if(page==="downloads"){v.append(el("h1","Загрузки"),el("div","Нет загрузок. Прямой установщик провайдера ещё не подтверждён. Miora не показывает фиктивный прогресс.","empty"))}
-else if(page==="settings"){v.append(el("h1","Настройки"));let c=el("div",undefined,"panel"),s=el("select");for(let [id,label] of [["off","Выкл"],["soft","Мягкие"],["jelly","Желейные"]]){let o=el("option",label);o.value=id;s.append(o)}s.value=state.motion;s.setAttribute("aria-label","Анимации");s.addEventListener("change",async()=>{try{await api("/api/setting",{key:"motion",value:s.value});await reload()}catch(e){note(e.message)}});c.append(el("h2","Анимации"),s,el("p","Данные хранятся локально. Телеметрии нет."));v.append(c)}}
+else if(page==="settings"){v.append(el("h1","Настройки"));let c=el("div",undefined,"panel"),s=el("select");for(let [id,label] of [["off","Выкл"],["soft","Мягкие"],["jelly","Желейные"]]){let o=el("option",label);o.value=id;s.append(o)}s.value=state.motion;s.setAttribute("aria-label","Анимации");s.addEventListener("change",async()=>{try{await api("/api/setting",{key:"motion",value:s.value});await reload()}catch(e){note(e.message)}});c.append(el("h2","Анимации"),s,el("p","Данные хранятся локально. Телеметрии нет."));v.append(c);
+ let backup=el("div",undefined,"panel"),input=el("input");input.type="file";input.accept=".json,application/json";input.setAttribute("aria-label","Выберите переносимую копию Miora");
+ input.addEventListener("change",()=>{previewBackup(input.files[0]).catch(e=>note(e.message));input.value=""});
+ backup.append(el("h2","Переносимая копия библиотеки"),el("p","Локальные записи и избранное без путей к EXE, аккаунтов и истории запуска."),actions(btn("Сохранить копию",exportBackup,"primary"),input));v.append(backup);
+ let status=el("div",undefined,"panel");status.append(el("h2","Состояние"),el("p","Версия "+state.runtime.version+" · Локальная SQLite · Записей: "+state.runtime.records),el("p","Подключённых аккаунтов: "+state.runtime.connectedAccounts+" · Сетевые провайдеры выключены · Windows-проверка не завершена."));v.append(status)}}
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));$("#search").oninput=()=>{if(page!=="library"&&page!=="home")go("library");else render()};$("#cancel").onclick=()=>$("#editor").close();$("#choose").onclick=async()=>{try{let x=await api("/api/choose",{});selection=x.selection;$("#selected").textContent=x.filename||"Файл не выбран."}catch(e){note(e.message)}};$("#form").onsubmit=async e=>{e.preventDefault();try{if(edit)await api("/api/edit",{id:edit.id,title:$("#title").value,favorite:$("#favorite").checked});else await api("/api/add",{title:$("#title").value,selection});$("#editor").close();await reload();go("library");note("Сохранено локально.")}catch(e){note(e.message)}};
 api("/api/state").then(s=>{state=s;page=s.started?"home":"connections";document.body.dataset.motion=s.motion;render()}).catch(e=>note("Откройте Miora через локальный запуск. "+e.message));

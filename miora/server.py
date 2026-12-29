@@ -7,12 +7,13 @@ from .core import Library, Invalid, validate_exe
 from .providers import list_providers
 from .steam_local import scan_manifest_directory as scan_steam
 from .epic_local import scan_manifest_directory as scan_epic
+from .portable_backup import decode_backup,export_library,preview_library,import_library
 WEB=Path(__file__).parent/"web"
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}
 
 def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=None):
     library=Library(db); token=secrets.token_urlsafe(32)
-    selections={}; previews={"steam":{},"epic":{}}; lock=threading.Lock()
+    selections={}; previews={"steam":{},"epic":{}}; backup_previews={}; lock=threading.Lock()
     scanner={"steam":scan_steam,"epic":scan_epic}
     pickers={"steam":steam_directory_picker,"epic":epic_directory_picker}
     class Handler(BaseHTTPRequestHandler):
@@ -36,18 +37,39 @@ def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=
             p=urlsplit(self.path).path
             if p in ASSETS:
                 name,mime=ASSETS[p];return self.send(200,(WEB/name).read_bytes(),mime)
-            if p!="/api/state" or not self.access():return self.json(403,{"error":"Недопустимый запрос."})
-            self.json(200,{"games":library.list(),"providers":list_providers(),"motion":library.setting("motion"),"started":library.setting("started")=="yes","nativePicker":os.name=="nt"})
+            if not self.access():return self.json(403,{"error":"Недопустимый запрос."})
+            if p=="/api/backup/export":
+                try:return self.send(200,export_library(library),"application/json; charset=utf-8")
+                except Invalid:return self.json(400,{"error":"Копия слишком велика или содержит неподдерживаемые данные."})
+                except Exception:return self.json(500,{"error":"Не удалось подготовить копию."})
+            if p!="/api/state":return self.json(403,{"error":"Недопустимый запрос."})
+            games=library.list()
+            self.json(200,{"games":games,"providers":list_providers(),"motion":library.setting("motion"),"started":library.setting("started")=="yes","nativePicker":os.name=="nt",
+                           "runtime":{"version":"0.4.0","storage":"local-sqlite","databaseSchema":2,"records":len(games),"connectedAccounts":0,"networkProviders":False,"windowsVerified":False}})
         def do_POST(self):
             if not self.access(True):return self.json(403,{"error":"Недопустимый запрос."})
             try:
                 n=int(self.headers.get("Content-Length","0"))
-                if not 0<n<=(32768 if urlsplit(self.path).path=="/api/steam/confirm" else 270000 if urlsplit(self.path).path=="/api/epic/confirm" else 8192) or self.headers.get_content_type()!="application/json":raise Invalid("Некорректный запрос.")
+                if not 0<n<=(2500000 if urlsplit(self.path).path=="/api/backup/preview" else 32768 if urlsplit(self.path).path=="/api/steam/confirm" else 270000 if urlsplit(self.path).path=="/api/epic/confirm" else 8192) or self.headers.get_content_type()!="application/json":raise Invalid("Некорректный запрос.")
                 data=json.loads(self.rfile.read(n))
                 if not isinstance(data,dict):raise Invalid("Некорректный запрос.")
                 p=urlsplit(self.path).path
-                allowed={"/api/add":{"title","selection"},"/api/edit":{"id","title","favorite"},"/api/remove":{"id"},"/api/launch":{"id"},"/api/choose":set(),"/api/setting":{"key","value"},"/api/steam/choose":set(),"/api/steam/confirm":{"preview","appids"},"/api/epic/choose":set(),"/api/epic/confirm":{"preview","appids"}}
+                allowed={"/api/add":{"title","selection"},"/api/edit":{"id","title","favorite"},"/api/remove":{"id"},"/api/launch":{"id"},"/api/choose":set(),"/api/setting":{"key","value"},"/api/steam/choose":set(),"/api/steam/confirm":{"preview","appids"},"/api/epic/choose":set(),"/api/epic/confirm":{"preview","appids"},"/api/backup/preview":{"text"},"/api/backup/confirm":{"preview"}}
                 if p not in allowed or set(data)-allowed[p]:raise Invalid("Некорректный запрос.")
+                if p=="/api/backup/preview":
+                    rows=decode_backup(data.get("text"))
+                    result=preview_library(library,rows)
+                    with lock:
+                        key=secrets.token_urlsafe(24);backup_previews.clear()
+                        backup_previews[key]=(time.monotonic()+600,rows)
+                    return self.json(200,{"preview":key,**result})
+                if p=="/api/backup/confirm":
+                    key=data.get("preview")
+                    if not isinstance(key,str):raise Invalid("Некорректное подтверждение.")
+                    with lock:
+                        record=backup_previews.pop(key,None)
+                        if not record or time.monotonic()>record[0]:raise Invalid("Предпросмотр недействителен.")
+                    return self.json(200,import_library(library,record[1]))
                 if p in {"/api/steam/choose","/api/epic/choose"}:
                     source=p.split("/")[2];picker=pickers[source]
                     if os.name!="nt" and picker is None:raise Invalid("Выбор папки доступен в Windows.")
