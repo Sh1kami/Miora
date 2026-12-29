@@ -25,7 +25,7 @@ jobs:
       - name: Checkout pinned public application source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 0bc37b2ecefe823bae88e8810bcbbe0fd7faa922
+          ref: 5d3bc460fa8e5e825847fc4c881843fffa149328
           path: source
           persist-credentials: false
           fetch-depth: 0
@@ -41,8 +41,8 @@ jobs:
           import sys
           import tempfile
 
-          EXPECTED_BLOB = "287a9b5406fdd7aa534186f906a0cac198cedcdf"
-          EXPECTED_SHA256 = "a191ee27d9863284aba0597a857a9c5d9c0c914741be9c5d0af4819180be5f54"
+          EXPECTED_BLOB = "b9ec4967dc1ba0ecaf17518eee33cdea2d3fc433"
+          EXPECTED_SHA256 = "c2fef8811e14705c9b1183d7bdebd39fed42940966628c720365b2f58b9c0f90"
           EXPECTED_LENGTH = 21000
           QA_PATH = "qa/windows_source_smoke.py"
 
@@ -52,17 +52,39 @@ jobs:
               approved=os.environ["GITHUB_SHA"]
               if git("rev-parse","HEAD")!=approved:
                   raise RuntimeError("Controller identity mismatch")
-              if git("rev-list","--parents","-n","1","HEAD")!=approved+" 1e0b206e5929b5132779c381345697f526d9a14e":
+              source="5d3bc460fa8e5e825847fc4c881843fffa149328"
+              if git("rev-list","--parents","-n","1","HEAD")!=approved+" "+source:
                   raise RuntimeError("Controller sole-parent mismatch")
-              if git("rev-parse","HEAD^1^{tree}")!="f0b9242a1b9a3f9da6523fe11055cc7ced70172b":
+              if git("rev-parse","HEAD^1^{tree}")!="6823bcd895f4fef6260b4bb158de585f56518cc0":
                   raise RuntimeError("Controller parent-tree mismatch")
               if sorted(git("diff","--name-status","HEAD^1","HEAD").splitlines())!=sorted(["M\t.github/workflows/miora-windows-source-qa.yml","M\tqa/windows_source_smoke.py"]):
                   raise RuntimeError("Controller correction scope mismatch")
-              if git("rev-list","--parents","-n","1","HEAD^1")!="1e0b206e5929b5132779c381345697f526d9a14e 0bc37b2ecefe823bae88e8810bcbbe0fd7faa922":
+              if git("rev-list","--parents","-n","1",source)!=source+" ea51df902c61fc432873827f3fe561fb47c29eed":
+                  raise RuntimeError("Reviewed portability source parent mismatch")
+              if git("rev-parse",source+"^1^{tree}")!="e8156ad0cef2b150912141804047781ad06579cd":
+                  raise RuntimeError("Reviewed portability source parent-tree mismatch")
+              if sorted(git("diff","--name-status",source+"^1",source).splitlines())!=sorted(["M\tmiora/manifest_scan.py","M\ttests/test_bootstrap.py","M\ttests/test_steam_local.py","M\ttests/test_steam_handoff.py"]):
+                  raise RuntimeError("Reviewed portability scope mismatch")
+              expected_product_blobs={
+                  "miora/manifest_scan.py":"95af78243cc26bca451c31eed17b7a63af33c296",
+                  "tests/test_bootstrap.py":"4ad256b65cdb6954090ffb9da16d55ea53ebb14a",
+                  "tests/test_steam_local.py":"103c0d69775b2f2c459edb365baf15478eae7a0b",
+                  "tests/test_steam_handoff.py":"a7332d301d740ec1cdd12a5c00c4aaf637d0c85b",
+              }
+              for path,blob in expected_product_blobs.items():
+                  if git("ls-tree",source,"--",path)!="100644 blob "+blob+"\t"+path:
+                      raise RuntimeError("Reviewed portability blob mismatch")
+              if git("rev-list","--parents","-n","1","ea51df902c61fc432873827f3fe561fb47c29eed")!="ea51df902c61fc432873827f3fe561fb47c29eed 1e0b206e5929b5132779c381345697f526d9a14e":
+                  raise RuntimeError("Previous diagnostic controller parent mismatch")
+              if git("rev-parse","1e0b206e5929b5132779c381345697f526d9a14e^{tree}")!="f0b9242a1b9a3f9da6523fe11055cc7ced70172b":
+                  raise RuntimeError("Previous controller tree mismatch")
+              if sorted(git("diff","--name-status","1e0b206e5929b5132779c381345697f526d9a14e","ea51df902c61fc432873827f3fe561fb47c29eed").splitlines())!=sorted(["M\t.github/workflows/miora-windows-source-qa.yml","M\tqa/windows_source_smoke.py"]):
+                  raise RuntimeError("Previous controller correction scope mismatch")
+              if git("rev-list","--parents","-n","1","1e0b206e5929b5132779c381345697f526d9a14e")!="1e0b206e5929b5132779c381345697f526d9a14e 0bc37b2ecefe823bae88e8810bcbbe0fd7faa922":
                   raise RuntimeError("Original controller parent mismatch")
-              if git("rev-parse","HEAD^1^1^{tree}")!="a075c6f69f111825e855df974a6114a79a9b8ce4":
-                  raise RuntimeError("Original source parent tree mismatch")
-              if sorted(git("diff","--name-status","HEAD^1^1","HEAD").splitlines())!=sorted(["A\t.github/workflows/miora-windows-source-qa.yml","A\tqa/windows_source_smoke.py"]):
+              if git("rev-parse","0bc37b2ecefe823bae88e8810bcbbe0fd7faa922^{tree}")!="a075c6f69f111825e855df974a6114a79a9b8ce4":
+                  raise RuntimeError("Original source tree mismatch")
+              if sorted(git("diff","--name-status","0bc37b2ecefe823bae88e8810bcbbe0fd7faa922","1e0b206e5929b5132779c381345697f526d9a14e").splitlines())!=sorted(["A\t.github/workflows/miora-windows-source-qa.yml","A\tqa/windows_source_smoke.py"]):
                   raise RuntimeError("Original additive scope mismatch")
 
           def read_approved_harness(repo):
