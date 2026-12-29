@@ -1,9 +1,10 @@
 """Minimal local web shell. No remote IPC or remote content in privileged view."""
-import argparse, json, secrets, webbrowser, os, threading, time
+import json, secrets, os, threading, time
 from pathlib import Path
 from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .core import Library, Invalid, validate_exe
+from .bootstrap import VERSION
 from .providers import list_providers
 from .steam_local import scan_manifest_directory as scan_steam
 from .epic_local import scan_manifest_directory as scan_epic
@@ -38,6 +39,12 @@ def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=
             if p in ASSETS:
                 name,mime=ASSETS[p];return self.send(200,(WEB/name).read_bytes(),mime)
             if not self.access():return self.json(403,{"error":"Недопустимый запрос."})
+            if p=="/api/health":
+                try:
+                    with library.connect() as db: schema=db.execute("PRAGMA user_version").fetchone()[0]
+                    if schema!=2:return self.json(503,{"status":"unavailable"})
+                    return self.json(200,{"status":"ok","version":VERSION,"schema":schema})
+                except Exception:return self.json(503,{"status":"unavailable"})
             if p=="/api/backup/export":
                 try:return self.send(200,export_library(library),"application/json; charset=utf-8")
                 except Invalid:return self.json(400,{"error":"Копия слишком велика или содержит неподдерживаемые данные."})
@@ -45,7 +52,7 @@ def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=
             if p!="/api/state":return self.json(403,{"error":"Недопустимый запрос."})
             games=library.list()
             self.json(200,{"games":games,"providers":list_providers(),"motion":library.setting("motion"),"started":library.setting("started")=="yes","nativePicker":os.name=="nt",
-                           "runtime":{"version":"0.4.0","storage":"local-sqlite","databaseSchema":2,"records":len(games),"connectedAccounts":0,"networkProviders":False,"windowsVerified":False}})
+                           "runtime":{"version":VERSION,"storage":"local-sqlite","databaseSchema":2,"records":len(games),"connectedAccounts":0,"networkProviders":False,"windowsVerified":False}})
         def do_POST(self):
             if not self.access(True):return self.json(403,{"error":"Недопустимый запрос."})
             try:
@@ -123,13 +130,6 @@ def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=
     return http,token
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--data-dir");p.add_argument("--no-browser",action="store_true");p.add_argument("--port",type=int,default=0);a=p.parse_args()
-    folder=Path(a.data_dir or (Path(os.getenv("LOCALAPPDATA",Path.home()))/"Miora"))
-    server,token=create_server(folder/"library.db",a.port)
-    url=f"http://127.0.0.1:{server.server_port}/#{token}"
-    if a.no_browser:print(url,flush=True)
-    else:webbrowser.open(url)
-    try:server.serve_forever()
-    except KeyboardInterrupt:pass
-    finally:server.server_close()
-if __name__=="__main__":main()
+    from .bootstrap import main as start
+    return start()
+if __name__=="__main__":raise SystemExit(main())
