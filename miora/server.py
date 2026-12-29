@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .core import Library, Invalid, validate_exe
 from .bootstrap import VERSION
+from .steam_handoff import SteamHandoff
 from .providers import list_providers
 from .steam_local import scan_manifest_directory as scan_steam
 from .epic_local import scan_manifest_directory as scan_epic
@@ -12,7 +13,8 @@ from .portable_backup import decode_backup,export_library,preview_library,import
 WEB=Path(__file__).parent/"web"
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}
 
-def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=None):
+def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=None,steam_handoff=None):
+    client=steam_handoff or SteamHandoff()
     library=Library(db); token=secrets.token_urlsafe(32)
     selections={}; previews={"steam":{},"epic":{}}; backup_previews={}; lock=threading.Lock()
     scanner={"steam":scan_steam,"epic":scan_epic}
@@ -51,7 +53,7 @@ def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=
                 except Exception:return self.json(500,{"error":"Не удалось подготовить копию."})
             if p!="/api/state":return self.json(403,{"error":"Недопустимый запрос."})
             games=library.list()
-            self.json(200,{"games":games,"providers":list_providers(),"motion":library.setting("motion"),"started":library.setting("started")=="yes","nativePicker":os.name=="nt",
+            self.json(200,{"games":games,"providers":list_providers(),"motion":library.setting("motion"),"started":library.setting("started")=="yes","nativePicker":os.name=="nt","steamHandoffEnabled":library.setting("steamHandoff")=="yes","steamHandoffPlatform":os.name=="nt",
                            "runtime":{"version":VERSION,"storage":"local-sqlite","databaseSchema":2,"records":len(games),"connectedAccounts":0,"networkProviders":False,"windowsVerified":False}})
         def do_POST(self):
             if not self.access(True):return self.json(403,{"error":"Недопустимый запрос."})
@@ -61,8 +63,20 @@ def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=
                 data=json.loads(self.rfile.read(n))
                 if not isinstance(data,dict):raise Invalid("Некорректный запрос.")
                 p=urlsplit(self.path).path
-                allowed={"/api/add":{"title","selection"},"/api/edit":{"id","title","favorite"},"/api/remove":{"id"},"/api/launch":{"id"},"/api/choose":set(),"/api/setting":{"key","value"},"/api/steam/choose":set(),"/api/steam/confirm":{"preview","appids"},"/api/epic/choose":set(),"/api/epic/confirm":{"preview","appids"},"/api/backup/preview":{"text"},"/api/backup/confirm":{"preview"}}
+                allowed={"/api/add":{"title","selection"},"/api/edit":{"id","title","favorite"},"/api/remove":{"id"},"/api/launch":{"id"},"/api/choose":set(),"/api/setting":{"key","value"},"/api/steam/choose":set(),"/api/steam/confirm":{"preview","appids"},"/api/epic/choose":set(),"/api/epic/confirm":{"preview","appids"},"/api/backup/preview":{"text"},"/api/backup/confirm":{"preview"},"/api/steam/client":{"action","id"}}
                 if p not in allowed or set(data)-allowed[p]:raise Invalid("Некорректный запрос.")
+                if p=="/api/steam/client":
+                    if library.setting("steamHandoff")!="yes":raise Invalid("Передача Steam отключена.")
+                    action=data.get("action");appid=None
+                    if action=="run":
+                        game_id=data.get("id")
+                        if not isinstance(game_id,str):raise Invalid("Нужна локальная запись.")
+                        with library.connect() as db:
+                            record=db.execute("SELECT external_id FROM games WHERE id=? AND source='steam'",(game_id,)).fetchone()
+                        if not record:raise Invalid("Запись Steam не найдена.")
+                        appid=record[0]
+                    elif action not in ("open","tray") or "id" in data:raise Invalid("Недопустимое действие.")
+                    return self.json(200,client.transfer(action,appid))
                 if p=="/api/backup/preview":
                     rows=decode_backup(data.get("text"))
                     result=preview_library(library,rows)
