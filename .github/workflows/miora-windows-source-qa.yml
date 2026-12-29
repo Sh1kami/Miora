@@ -41,9 +41,9 @@ jobs:
           import sys
           import tempfile
 
-          EXPECTED_BLOB = "b9ec4967dc1ba0ecaf17518eee33cdea2d3fc433"
-          EXPECTED_SHA256 = "c2fef8811e14705c9b1183d7bdebd39fed42940966628c720365b2f58b9c0f90"
-          EXPECTED_LENGTH = 21000
+          EXPECTED_BLOB = "f8d6b25f1617a12b5f762d5f84d918cdec8b6b1b"
+          EXPECTED_SHA256 = "0b1ace39b56f7ae670abbcb7424fa955e4d3fd6f6ebf14530a7d69ec4ae02ac5"
+          EXPECTED_LENGTH = 22927
           QA_PATH = "qa/windows_source_smoke.py"
 
           def verify_controller(repo):
@@ -53,12 +53,20 @@ jobs:
               if git("rev-parse","HEAD")!=approved:
                   raise RuntimeError("Controller identity mismatch")
               source="5d3bc460fa8e5e825847fc4c881843fffa149328"
-              if git("rev-list","--parents","-n","1","HEAD")!=approved+" "+source:
+              previous="32a1742705fb4a0164e6b2b440625cb7eb15d7b0"
+              if git("rev-list","--parents","-n","1","HEAD")!=approved+" "+previous:
                   raise RuntimeError("Controller sole-parent mismatch")
-              if git("rev-parse","HEAD^1^{tree}")!="6823bcd895f4fef6260b4bb158de585f56518cc0":
+              if git("rev-parse","HEAD^1^{tree}")!="259dba27e09eadedd2a6b0667e4c016fbe28c953":
                   raise RuntimeError("Controller parent-tree mismatch")
-              if sorted(git("diff","--name-status","HEAD^1","HEAD").splitlines())!=sorted(["M\t.github/workflows/miora-windows-source-qa.yml","M\tqa/windows_source_smoke.py"]):
+              expected_qa_paths=["M\t.github/workflows/miora-windows-source-qa.yml","M\tqa/windows_source_smoke.py"]
+              if sorted(git("diff","--name-status","HEAD^1","HEAD").splitlines())!=sorted(expected_qa_paths):
                   raise RuntimeError("Controller correction scope mismatch")
+              if git("rev-list","--parents","-n","1",previous)!=previous+" "+source:
+                  raise RuntimeError("Previous controller sole-parent mismatch")
+              if git("rev-parse",source+"^{tree}")!="6823bcd895f4fef6260b4bb158de585f56518cc0":
+                  raise RuntimeError("Reviewed source tree mismatch")
+              if sorted(git("diff","--name-status",source,previous).splitlines())!=sorted(expected_qa_paths):
+                  raise RuntimeError("Previous controller scope mismatch")
               if git("rev-list","--parents","-n","1",source)!=source+" ea51df902c61fc432873827f3fe561fb47c29eed":
                   raise RuntimeError("Reviewed portability source parent mismatch")
               if git("rev-parse",source+"^1^{tree}")!="e8156ad0cef2b150912141804047781ad06579cd":
