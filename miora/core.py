@@ -98,7 +98,7 @@ class Library:
         with self.connect() as db:
             if not db.execute("DELETE FROM games WHERE id=?",(id,)).rowcount:raise Invalid("Запись не найдена.")
     def setting(self,key,value=None):
-        options={"started":{"yes","no"},"motion":{"off","soft","jelly"},"steamHandoff":{"yes","no"},"artwork":{"yes","no"}}
+        options={"started":{"yes","no"},"motion":{"off","soft","jelly"},"steamHandoff":{"yes","no"},"artwork":{"yes","no"},"starReminderDismissed":{"yes","no"}}
         if key not in options:raise Invalid("Неизвестная настройка.")
         with self.connect() as db:
             if value is not None:

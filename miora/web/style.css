@@ -15,3 +15,9 @@
 .artwork-setting input{width:20px;height:20px;accent-color:#a5f6df;flex:0 0 auto}
 @media(max-width:950px){.hero.hero-with-art{grid-template-columns:minmax(0,1fr);gap:18px}.hero-figure{justify-self:start;max-width:min(100%,350px)}}
 @media(max-width:480px){.hero.hero-with-art{padding:16px}.hero-figure{max-width:100%}}
+.foot>button{min-height:42px}
+.about-panel{max-width:100%;min-width:0;overflow-wrap:anywhere}
+.about-panel .update-status{padding:12px 15px;border:1px solid #a5f6df44;border-radius:11px;background:#a5f6df10;color:#d7f7ee}
+.support-note{display:flex;position:static;width:auto;height:auto;min-height:0;max-height:none;flex-direction:row;justify-content:space-between;align-items:center;gap:14px;margin:22px 0 0;padding:14px 16px;border-radius:12px;background:#292d4a;box-shadow:none;border:1px solid #a5f6df26;backdrop-filter:none}
+.support-note p{margin:.3rem 0 0;font-size:13px}.support-note strong{color:#d7f7ee}
+@media(max-width:760px){.foot{flex-wrap:wrap}.support-note{flex-wrap:wrap;justify-content:flex-start}}

@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .core import Library, Invalid, validate_exe
 from .bootstrap import VERSION
+from .project import project_status
 from .steam_handoff import SteamHandoff
 from .providers import list_providers
 from .steam_local import scan_manifest_directory as scan_steam
@@ -53,7 +54,7 @@ def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=
                 except Exception:return self.json(500,{"error":"Не удалось подготовить копию."})
             if p!="/api/state":return self.json(403,{"error":"Недопустимый запрос."})
             games=library.list()
-            self.json(200,{"games":games,"providers":list_providers(),"motion":library.setting("motion"),"started":library.setting("started")=="yes","artwork":library.setting("artwork")=="yes","nativePicker":os.name=="nt","steamHandoffEnabled":library.setting("steamHandoff")=="yes","steamHandoffPlatform":os.name=="nt",
+            self.json(200,{"games":games,"providers":list_providers(),"motion":library.setting("motion"),"started":library.setting("started")=="yes","artwork":library.setting("artwork")=="yes","starReminderDismissed":library.setting("starReminderDismissed")=="yes","project":project_status(),"nativePicker":os.name=="nt","steamHandoffEnabled":library.setting("steamHandoff")=="yes","steamHandoffPlatform":os.name=="nt",
                            "runtime":{"version":VERSION,"storage":"local-sqlite","databaseSchema":2,"records":len(games),"connectedAccounts":0,"networkProviders":False,"windowsVerified":False}})
         def do_POST(self):
             if not self.access(True):return self.json(403,{"error":"Недопустимый запрос."})
