@@ -1,0 +1,96 @@
+# INACTIVE PROPOSAL: do not place in .github/workflows until owner approves.
+name: Miora isolated Windows source QA
+on:
+  workflow_dispatch:
+    inputs:
+      approved_controller_sha:
+        description: Exact reviewed main controller commit
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  isolated-source-qa:
+    if: ${{ github.repository == 'Sh1kami/Miora' && github.repository_id == '1516930968' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.approved_controller_sha == github.sha }}
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact approved QA harness revision (no persisted credential)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Checkout pinned public application source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 0bc37b2ecefe823bae88e8810bcbbe0fd7faa922
+          path: source
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact Git blob and run only verified disposable harness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $verifiedRunner = @'
+          import hashlib
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+
+          EXPECTED_BLOB = "d2f2e29731dac0b48a0ceaa35a4ade66ac458d68"
+          EXPECTED_SHA256 = "d4748211abbaa8a3b8b9aabb6c8aff28b76fbb5bed0d955d4b353ba040eba69c"
+          EXPECTED_LENGTH = 12093
+          QA_PATH = "qa/windows_source_smoke.py"
+
+          def verify_controller(repo):
+              def git(*args):
+                  return subprocess.check_output(["git","-C",str(repo),*args],timeout=15).decode("ascii").strip()
+              approved=os.environ["GITHUB_SHA"]
+              if git("rev-parse","HEAD")!=approved:
+                  raise RuntimeError("Controller identity mismatch")
+              if git("rev-list","--parents","-n","1","HEAD")!=approved+" 0bc37b2ecefe823bae88e8810bcbbe0fd7faa922":
+                  raise RuntimeError("Controller sole-parent mismatch")
+              if git("rev-parse","HEAD^1^{tree}")!="a075c6f69f111825e855df974a6114a79a9b8ce4":
+                  raise RuntimeError("Controller parent-tree mismatch")
+              if sorted(git("diff","--name-status","HEAD^1","HEAD").splitlines())!=sorted(["A\t.github/workflows/miora-windows-source-qa.yml","A\tqa/windows_source_smoke.py"]):
+                  raise RuntimeError("Controller additive scope mismatch")
+
+          def read_approved_harness(repo):
+              verify_controller(repo)
+              def git(*args):
+                  return subprocess.check_output(["git", "-C", str(repo), *args], timeout=15)
+              expected_entry = f"100644 blob {EXPECTED_BLOB}\t{QA_PATH}\n".encode("ascii")
+              if git("ls-tree", "HEAD", "--", QA_PATH) != expected_entry:
+                  raise RuntimeError("Approved QA harness Git tree entry mismatch")
+              raw = git("cat-file", "blob", EXPECTED_BLOB)
+              git_sha = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
+              if (len(raw) != EXPECTED_LENGTH or git_sha != EXPECTED_BLOB or
+                      hashlib.sha256(raw).hexdigest() != EXPECTED_SHA256):
+                  raise RuntimeError("Approved QA harness bytes mismatch")
+              return raw
+
+          def main():
+              raw = read_approved_harness(Path("harness"))
+              runner_temp = Path(os.environ["RUNNER_TEMP"])
+              if not runner_temp.is_absolute() or not runner_temp.is_dir():
+                  raise RuntimeError("Disposable runner directory unavailable")
+              with tempfile.TemporaryDirectory(prefix="miora-verified-qa-", dir=runner_temp) as td:
+                  target = Path(td) / "windows_source_smoke.py"
+                  with target.open("xb") as f:
+                      f.write(raw)
+                  if hashlib.sha256(target.read_bytes()).hexdigest() != EXPECTED_SHA256:
+                      raise RuntimeError("Verified harness write mismatch")
+                  print("PASS approved harness Git object, SHA-256 and length; checkout line endings ignored")
+                  subprocess.run([sys.executable, "-E", "-s", "-B", str(target),
+                                  "--source", str(Path("source").resolve()), "--hosted-windows"],
+                                 check=True)
+
+          if __name__ == "__main__":
+              main()
+          '@
+          $verifiedRunner | py -3 -E -s -B -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
