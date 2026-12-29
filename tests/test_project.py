@@ -11,9 +11,10 @@ from miora.project import REPOSITORY,project_status,release_policy
 from miora.server import create_server
 
 class ProjectPolicy(unittest.TestCase):
-    def test_known_private_links_and_no_live_claim(self):
+    def test_verified_public_links_and_no_update_claim(self):
         p=project_status()
-        self.assertFalse(p["site_live"])
+        self.assertTrue(p["site_live"])
+        self.assertEqual(p["site"],"https://sh1kami.github.io/Miora/")
         self.assertEqual(p["site_source"],REPOSITORY+"/tree/gh-pages")
         self.assertEqual(p["known_release_tag"],"v0.1.0-dev-preview.1")
         for kind,url in p["feedback"].items():
