@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Miora — локальный мульти-игровой лаунчер в разработке. Единая библиотека, импорт метаданных и переносимая копия.">
+  <meta name="theme-color" content="#14152a">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Miora — своё игровое пространство</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<a class="skip" href="#main">Перейти к содержимому</a>
+<header class="top wrap">
+  <a href="#main" class="brand"><img src="./mark.svg" alt="" width="45" height="45"><span>Miora</span></a>
+  <nav aria-label="Навигация">
+    <a href="#features">Возможности</a>
+    <a href="#compatibility">Источники игр</a>
+    <a href="#preview">Доступность</a>
+  </nav>
+</header>
+<main id="main">
+  <section class="hero wrap">
+    <div class="hero-copy">
+      <span class="flag"><i></i> В разработке · Dev Preview</span>
+      <h1>Игры из разных миров.<br><em>Одно пространство.</em></h1>
+      <p class="lead">Miora собирает вашу локальную библиотеку в спокойном, красивом интерфейсе. Без новой учётной записи, без привязки к одному магазину.</p>
+      <div class="buttons"><a class="primary" href="#features">Посмотреть возможности <span aria-hidden="true">↗</span></a><a class="secondary" href="#preview">Статус проекта</a></div>
+      <p class="caption">Ранний прототип. Windows-инсталлятор пока недоступен.</p>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+      <div class="spark s1">✦</div><div class="spark s2">✧</div><div class="spark s3">✦</div>
+      <div class="art-glass main-glass"><img src="./mark.svg" alt=""><strong>Miora</strong><span>YOUR GAME SPACE</span></div>
+      <div class="art-glass little little-top"><span class="tile-icon">▦</span><div><b>Библиотека</b><small>Локальные записи</small></div></div>
+      <div class="art-glass little little-bottom"><span class="tile-icon">◇</span><div><b>Источники</b><small>Steam · Epic Games</small></div></div>
+      <div class="art-glass little little-right"><span class="tile-icon">↗</span><div><b>Ваши игры</b><small>Официальные клиенты</small></div></div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="features">
+    <div class="section-head"><span class="kicker">01 / Что уже есть в исходном прототипе</span><h2>Библиотека, которую <span>вы ведёте сами.</span></h2><p>Меньше лишних входов и больше контроля над игровыми записями.</p></div>
+    <div class="features">
+      <article class="feature large"><span class="feature-icon">▦</span><h3>Всё в одной библиотеке</h3><p>Добавляйте записи, редактируйте названия, сохраняйте избранное и фильтруйте игры. Удаление записи не удаляет игру с диска.</p><div class="library-art" aria-hidden="true"><span><i>✧</i><b>Моя библиотека</b></span><div><i>◇</i><i>✦</i><i>☾</i></div></div></article>
+      <article class="feature"><span class="feature-icon rose">↳</span><h3>Локальный импорт</h3><p>Метаданные Steam и Epic Games из папки, выбранной пользователем. Сначала предпросмотр, затем явное добавление.</p><span class="pill">Steam AppID · Epic AppName</span></article>
+      <article class="feature"><span class="feature-icon blue">⟲</span><h3>Переносимая копия</h3><p>Сохраните названия и избранное в JSON. Копия без EXE-путей, истории и учётных данных; импорт не перезаписывает существующие записи.</p><span class="pill">Локальное хранение</span></article>
+    </div>
+  </section>
+
+  <section class="section compat wrap" id="compatibility">
+    <div class="section-head"><span class="kicker">02 / Источники</span><h2>Официальные клиенты.<br><span>Без подмены магазинов.</span></h2><p>Поддержка отличается у каждого провайдера. Miora не выдаёт наличие записи за лицензию или установленную игру.</p></div>
+    <div class="matrix">
+      <article><span class="provider-logo steam" aria-hidden="true">S</span><div><h3>Steam</h3><p>Импорт локальных метаданных; добровольная ручная передача AppID и открытие клиента, включая штатный режим трея.</p></div><span class="status mint">Исходный код</span></article>
+      <article><span class="provider-logo epic" aria-hidden="true">E</span><div><h3>Epic Games</h3><p>Импорт локальных метаданных. Вход, покупка и установка остаются в официальном клиенте.</p></div><span class="status mint">Импорт</span></article>
+      <article><span class="provider-logo others" aria-hidden="true">+</span><div><h3>Другие магазины</h3><p>GOG, Ubisoft Connect, EA app, Xbox, Battle.net, Rockstar Games и Amazon Games — ссылки на официальных продавцов.</p></div><span class="status">Ручной переход</span></article>
+    </div>
+    <p class="disclaimer">Windows-проверка Steam, системного выбора файла и фактического запуска не завершена. Прямая установка, общий аккаунт, автоматическая синхронизация лицензий и единая касса не реализованы.</p>
+  </section>
+
+  <section class="section wrap" id="preview">
+    <div class="release">
+      <div><span class="kicker">03 / Первая предварительная версия</span><h2>Первые шаги Miora.</h2><p>Dev Preview 1 готовится как исходный код экспериментального локального прототипа, а не установочный пакет Windows. В стабильном релизе потребуется проверка нативной работы и совместимости клиентов.</p></div>
+      <div class="release-side"><span class="flag"><i></i> Source preview</span><strong>v0.1.0-dev-preview.1</strong><span class="caption">Windows-инсталлятор ещё не готов</span></div>
+    </div>
+  </section>
+</main>
+<footer class="wrap bottom">
+  <a href="#main" class="brand"><img src="./mark.svg" alt="" width="38" height="38"><span>Miora</span></a>
+  <p>Независимый проект. Не связан с Valve, Epic Games и другими упомянутыми компаниями.</p>
+  <a href="#main">Наверх ↑</a>
+</footer>
+</body>
+</html>
