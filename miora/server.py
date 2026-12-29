@@ -1,0 +1,109 @@
+"""Minimal local web shell. No remote IPC or remote content in privileged view."""
+import argparse, json, secrets, webbrowser, os, threading, time
+from pathlib import Path
+from urllib.parse import urlsplit
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from .core import Library, Invalid, validate_exe
+from .providers import list_providers
+from .steam_local import scan_manifest_directory
+WEB=Path(__file__).parent/"web"
+ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}
+
+def create_server(db,port=0,*,steam_directory_picker=None):
+    library=Library(db); token=secrets.token_urlsafe(32)
+    selections={}; steam_previews={}; lock=threading.Lock()
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,*args): pass
+        def send(self,code,body,mime):
+            self.send_response(code);self.send_header("Content-Type",mime)
+            self.send_header("Content-Length",str(len(body)))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Referrer-Policy","no-referrer")
+            self.send_header("X-Frame-Options","DENY")
+            self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'")
+            self.end_headers();self.wfile.write(body)
+        def json(self,code,data):self.send(code,json.dumps(data,ensure_ascii=False).encode(),"application/json; charset=utf-8")
+        def host_ok(self):return self.headers.get("Host")==f"127.0.0.1:{self.server.server_port}"
+        def access(self,write=False):
+            expected=f"http://127.0.0.1:{self.server.server_port}"
+            return self.host_ok() and secrets.compare_digest(self.headers.get("X-Miora-Session",""),token) and (not write or self.headers.get("Origin")==expected)
+        def do_GET(self):
+            if not self.host_ok():return self.json(403,{"error":"Недопустимый адрес."})
+            p=urlsplit(self.path).path
+            if p in ASSETS:
+                name,mime=ASSETS[p];return self.send(200,(WEB/name).read_bytes(),mime)
+            if p!="/api/state" or not self.access():return self.json(403,{"error":"Недопустимый запрос."})
+            self.json(200,{"games":library.list(),"providers":list_providers(),"motion":library.setting("motion"),"started":library.setting("started")=="yes","nativePicker":os.name=="nt"})
+        def do_POST(self):
+            if not self.access(True):return self.json(403,{"error":"Недопустимый запрос."})
+            try:
+                n=int(self.headers.get("Content-Length","0"))
+                if not 0<n<=(32768 if urlsplit(self.path).path=="/api/steam/confirm" else 8192) or self.headers.get_content_type()!="application/json":raise Invalid("Некорректный запрос.")
+                data=json.loads(self.rfile.read(n))
+                if not isinstance(data,dict):raise Invalid("Некорректный запрос.")
+                p=urlsplit(self.path).path
+                allowed={"/api/add":{"title","selection"},"/api/edit":{"id","title","favorite"},"/api/remove":{"id"},"/api/launch":{"id"},"/api/choose":set(),"/api/setting":{"key","value"},"/api/steam/choose":set(),"/api/steam/confirm":{"preview","appids"}}
+                if p not in allowed or set(data)-allowed[p]:raise Invalid("Некорректный запрос.")
+                if p=="/api/steam/choose":
+                    if os.name!="nt" and steam_directory_picker is None:raise Invalid("Выбор папки доступен в Windows.")
+                    with lock:
+                        if steam_directory_picker is not None:
+                            selected=steam_directory_picker()
+                        else:
+                            from tkinter import Tk,filedialog
+                            r=Tk();r.withdraw()
+                            try: selected=filedialog.askdirectory(title="Выберите папку steamapps (только чтение)",mustexist=True)
+                            finally:r.destroy()
+                        if not selected:return self.json(200,{"preview":None,"games":[],"skipped":0})
+                        result=scan_manifest_directory(selected)
+                        key=secrets.token_urlsafe(24);steam_previews.clear()
+                        steam_previews[key]=(time.monotonic()+600,{row["appid"]:row for row in result["games"]})
+                    return self.json(200,{"preview":key,**result})
+                if p=="/api/steam/confirm":
+                    key=data.get("preview"); ids=data.get("appids")
+                    if not isinstance(key,str) or not isinstance(ids,list) or not ids or len(ids)>2000 or any(not isinstance(i,str) for i in ids) or len(set(ids))!=len(ids):raise Invalid("Некорректное подтверждение.")
+                    with lock:
+                        record=steam_previews.pop(key,None)
+                        if not record or time.monotonic()>record[0] or any(i not in record[1] for i in ids):raise Invalid("Предпросмотр недействителен.")
+                        preview=record[1]
+                    return self.json(200,library.import_steam([preview[i] for i in ids]))
+                if p=="/api/choose":
+                    if os.name!="nt":raise Invalid("Выбор EXE доступен в Windows.")
+                    from tkinter import Tk,filedialog
+                    with lock:
+                        r=Tk();r.withdraw()
+                        try: selected=filedialog.askopenfilename(title="Выберите игру",filetypes=[("Game executable","*.exe")])
+                        finally:r.destroy()
+                        if not selected:return self.json(200,{"selection":None})
+                        selected=validate_exe(selected);key=secrets.token_urlsafe(24)
+                        selections.clear();selections[key]=selected
+                    return self.json(200,{"selection":key,"filename":Path(selected).name})
+                if p=="/api/add":
+                    k=data.get("selection");path=None
+                    if k is not None:
+                        if not isinstance(k,str):raise Invalid("Выберите файл снова.")
+                        with lock:path=selections.pop(k,None)
+                        if not path:raise Invalid("Выберите файл снова.")
+                    return self.json(200,{"id":library.add(data.get("title"),path)})
+                if p=="/api/edit":library.edit(data.get("id"),data.get("title"),data.get("favorite"))
+                if p=="/api/remove":library.remove(data.get("id"))
+                if p=="/api/launch":library.launch(data.get("id"))
+                if p=="/api/setting":library.setting(data.get("key"),data.get("value"))
+                self.json(200,{"ok":True})
+            except (Invalid,ValueError,TypeError):self.json(400,{"error":"Некорректные данные или действие недоступно."})
+            except Exception:self.json(500,{"error":"Локальная операция не выполнена."})
+    http=ThreadingHTTPServer(("127.0.0.1",port),Handler);http.daemon_threads=True
+    return http,token
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--data-dir");p.add_argument("--no-browser",action="store_true");p.add_argument("--port",type=int,default=0);a=p.parse_args()
+    folder=Path(a.data_dir or (Path(os.getenv("LOCALAPPDATA",Path.home()))/"Miora"))
+    server,token=create_server(folder/"library.db",a.port)
+    url=f"http://127.0.0.1:{server.server_port}/#{token}"
+    if a.no_browser:print(url,flush=True)
+    else:webbrowser.open(url)
+    try:server.serve_forever()
+    except KeyboardInterrupt:pass
+    finally:server.server_close()
+if __name__=="__main__":main()

@@ -1,0 +1,14 @@
+# Provider policy and research — 2026-12-29
+| Source | Official identity/library | Install/start/offline status in Miora |
+|---|---|---|
+| Steam | [Steamworks auth](https://partner.steamgames.com/doc/features/auth), [IPlayerService](https://partner.steamgames.com/doc/webapi/IPlayerService): user auth key and visibility constraints; OpenID identifies, not proof of all licenses. | Store link only; direct install unconfirmed; customer remains in official Steam. |
+| Epic | [EOS account setup](https://dev.epicgames.com/docs/epic-online-services/accounts-and-social/eos-epic-account-services/auth-interface/auth-guide/set-up-epic-account-services) requires registered product/application and scopes. EOS auth is not an arbitrary Epic Store library entitlement. | Store link only. Legendary evaluation deferred until permission and real Windows test. |
+| GOG | [Official store](https://www.gog.com/) and owner downloads; signed offline installer import remains future. | Store link only; no direct download claim. |
+| Ubisoft | [Official installation help](https://www.ubisoft.com/en-gb/help/connectivity-and-performance/article/installing-a-game-in-ubisoft-connect-pc/000060552). | Store link only; client requirement per title. |
+| EA/Xbox/Battle.net/Rockstar/Amazon | Official seller homepage links; no confirmed approved universal library or download interface. | Store link only; account, native discovery, installation, updates, launch and offline unverified. |
+| Local | No online identity or license inference. | SQLite records, explicit native Windows EXE selector; Windows actual launch not yet verified. |
+
+## Third-party review (no code/binaries included or executed)
+[Heroic](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher) GPL-3.0-only, documents supported Epic/GOG/Amazon workflows and unavoidable external clients per game; [Legendary](https://github.com/legendary-gl/legendary) GPL-3.0-or-later open-source alternative; [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) GPL-3.0; [Playnite](https://github.com/JosefNemec/Playnite) MIT. License obligations (source/notice as applicable) and provider API authorization are distinct; no third-party integration approved yet. Do not read client auth files, reuse private client secrets, extract credentials or circumvent entitlement. All purchase flows are handoff to official sellers. Independent account consent, approved SDK, signature/distribution policy and game-level Windows test required before any direct installation.
+
+**Stage 2:** Steam local user-selected directory metadata importer implemented and verified against synthetic manifests and actual HTTP preview/confirmation route. It does not access Steam account files, prove ownership, verify client installation, send network requests, or execute a game. Remote login/library/store SDK/installation remain unimplemented.
