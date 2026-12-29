@@ -22,8 +22,9 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(Invalid):build_argv("steam.exe",True,"run","570/anything")
     def test_signature_registration_and_fixed_spawn(self):
         with tempfile.TemporaryDirectory() as td:
-            exe=Path(td)/"steam.exe";exe.write_bytes(b"synthetic")
-            other=Path(td)/"other.exe";other.write_bytes(b"synthetic")
+            canonical=Path(td).resolve(strict=True)
+            exe=canonical/"steam.exe";exe.write_bytes(b"synthetic")
+            other=canonical/"other.exe";other.write_bytes(b"synthetic")
             events=[]
             def fake_spawn(argv,**kw):events.append((argv,kw))
             def make(path=exe, signed=True):
@@ -33,7 +34,7 @@ class HandoffTests(unittest.TestCase):
             self.assertEqual(events,[])
             result=make().transfer("run","570")
             self.assertFalse(result["gameLaunchVerified"]);self.assertFalse(result["accountVerified"])
-            self.assertEqual(events[0],([str(exe),"--","steam://run/570"],{"cwd":td,"shell":False}))
+            self.assertEqual(events[0],([str(exe),"--","steam://run/570"],{"cwd":str(canonical),"shell":False}))
             make().transfer("tray")
             self.assertEqual(events[1][0],[str(exe),"-silent"])
             def altering(path):

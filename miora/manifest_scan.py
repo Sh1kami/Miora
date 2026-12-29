@@ -27,7 +27,10 @@ def scan_directory(directory,filename_pattern,parser,*,sort_key):
                 if not m:continue
                 if len(found)>=MAX_GAMES:raise Invalid("Слишком много игр в одной папке.")
                 try:
-                    s=entry.stat(follow_symlinks=False)
+                    # Windows DirEntry.stat omits the file identity used below.
+                    # Fetch fresh, non-following metadata, then still compare
+                    # the opened regular-file handle before reading.
+                    s=os.stat(entry.path,follow_symlinks=False)
                     if not _regular(s) or s.st_size>MAX_FILE:raise Invalid("Небезопасный манифест.")
                     fd=os.open(entry.path,os.O_RDONLY|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_BINARY",0))
                     try:

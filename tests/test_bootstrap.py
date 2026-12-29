@@ -42,7 +42,7 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual(main(["--data-dir",td,"--check"]),1)
             self.assertEqual(p.read_bytes(),b"NOT A DATABASE")
             p.unlink()
-            with sqlite3.connect(p) as c:c.execute("PRAGMA user_version=99")
+            with contextlib.closing(sqlite3.connect(p)) as c, c:c.execute("PRAGMA user_version=99")
             before=p.read_bytes()
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(main(["--data-dir",td,"--check"]),1)

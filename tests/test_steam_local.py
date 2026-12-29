@@ -1,4 +1,6 @@
 import tempfile,pathlib,unittest,sqlite3,threading,urllib.request,urllib.error,json,os
+from contextlib import closing
+from unittest.mock import patch
 from miora.core import Library,Invalid
 from miora.steam_local import scan_manifest_directory,parse_manifest
 from miora.server import create_server
@@ -16,7 +18,20 @@ class SteamMetadata(unittest.TestCase):
                 try:(p/"appmanifest_444.acf").symlink_to(p/"loginusers.vdf")
                 except OSError:pass
             before={x.name:x.read_bytes() for x in p.iterdir()}
-            got=scan_manifest_directory(str(p))
+            # Exercise the Windows DirEntry metadata limitation without
+            # weakening the actual handle identity checks on any platform.
+            scandir=os.scandir
+            class Entry:
+                def __init__(self, entry):
+                    self.name=entry.name;self.path=entry.path
+                def stat(self, *, follow_symlinks):
+                    raise AssertionError("scanner must obtain fresh file identity")
+            class Entries:
+                def __enter__(self):
+                    self.entries=scandir(p);return (Entry(entry) for entry in self.entries)
+                def __exit__(self,*args):self.entries.close()
+            with patch("miora.manifest_scan.os.scandir",return_value=Entries()):
+                got=scan_manifest_directory(str(p))
             self.assertEqual(len(got["games"]),1);self.assertEqual(got["games"][0]["title"],"Синтетическая игра")
             self.assertFalse(got["games"][0]["launchable"]);self.assertEqual(got["games"][0]["license"],"unknown")
             self.assertGreaterEqual(got["skipped"],2)
@@ -27,7 +42,7 @@ class SteamMetadata(unittest.TestCase):
     def test_migrate_and_deduplicate_preserve_edit(self):
         with tempfile.TemporaryDirectory() as td:
             path=pathlib.Path(td)/"library.db"
-            with sqlite3.connect(path) as c:
+            with closing(sqlite3.connect(path)) as c, c:
                 c.execute("CREATE TABLE games(id TEXT PRIMARY KEY,title TEXT NOT NULL,exe TEXT UNIQUE,favorite INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,last_launch TEXT)")
                 c.execute("INSERT INTO games(id,title,created) VALUES('existing','Local','now')")
                 c.execute("PRAGMA user_version=1")
