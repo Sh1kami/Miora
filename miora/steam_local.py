@@ -1,21 +1,14 @@
 """Read-only, bounded Steam local appmanifest metadata preview.
 No account files, tokens, network, file writes, license or launch claims.
 """
-import os, re, stat
-from pathlib import Path
+import re
+from .manifest_scan import scan_directory,MAX_FILE
 from .core import Invalid, validate_title
 
 _FILENAME = re.compile(r"appmanifest_([1-9][0-9]{0,9})\.acf",re.ASCII)
 _TOKEN = re.compile(r'\s*(?://[^\r\n]*(?:\r?\n|$)|("(?:[^"\\\x00-\x1f]|\\["\\])*")|([{}]))')
 _TRAILING = re.compile(r"\s*\Z")
-MAX_FILE=131072
-MAX_ENTRIES=5000
-MAX_GAMES=2000
 
-def _regular(st):
-    return stat.S_ISREG(st.st_mode) and not getattr(st,"st_file_attributes",0)&getattr(stat,"FILE_ATTRIBUTE_REPARSE_POINT",0x400)
-def _reparse(st):
-    return bool(getattr(st,"st_file_attributes",0)&getattr(stat,"FILE_ATTRIBUTE_REPARSE_POINT",0x400))
 def parse_manifest(raw,expected):
     if not isinstance(raw,bytes) or len(raw)>MAX_FILE:raise Invalid("Слишком большой манифест.")
     try:text=raw.decode("utf-8-sig")
@@ -56,33 +49,5 @@ def parse_manifest(raw,expected):
     return {"appid":expected,"title":name,"stateFlags":state,"license":"unknown","launchable":False}
 
 def scan_manifest_directory(directory):
-    p=Path(directory)
-    if not p.is_absolute() or p.is_symlink():raise Invalid("Выберите локальную папку steamapps.")
-    if os.name=="nt" and str(p).startswith(("\\\\","//")):raise Invalid("Сетевые папки не поддерживаются.")
-    try:
-        st=p.lstat()
-        if _reparse(st) or not stat.S_ISDIR(st.st_mode) or p.resolve(strict=True)!=p:raise Invalid("Выберите обычную папку steamapps.")
-    except OSError:raise Invalid("Папка недоступна.") from None
-    found=[];skipped=0;seen=0
-    try:
-        with os.scandir(p) as entries:
-            for entry in entries:
-                seen+=1
-                if seen>MAX_ENTRIES:raise Invalid("Папка слишком большая; выберите steamapps напрямую.")
-                m=_FILENAME.fullmatch(entry.name)
-                if not m:continue
-                if len(found)>=MAX_GAMES:raise Invalid("Слишком много игр в одной папке.")
-                try:
-                    s=entry.stat(follow_symlinks=False)
-                    if not _regular(s) or s.st_size>MAX_FILE:raise Invalid("Небезопасный манифест.")
-                    fd=os.open(entry.path,os.O_RDONLY|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_BINARY",0))
-                    try:
-                        after=os.fstat(fd)
-                        if not _regular(after) or (after.st_dev,after.st_ino)!=(s.st_dev,s.st_ino):raise Invalid("Файл изменился.")
-                        with os.fdopen(fd,"rb",closefd=False) as f:raw=f.read(MAX_FILE+1)
-                    finally:os.close(fd)
-                    found.append(parse_manifest(raw,m.group(1)))
-                except (OSError,Invalid):skipped+=1
-    except OSError:raise Invalid("Папка недоступна.") from None
-    found.sort(key=lambda r:(r["title"].casefold(),int(r["appid"])))
-    return {"games":found,"skipped":skipped}
+    return scan_directory(directory,_FILENAME,parse_manifest,
+                          sort_key=lambda r:(r["title"].casefold(),int(r["appid"])))

@@ -68,17 +68,25 @@ class Library:
             with self.connect() as db:db.execute("INSERT INTO games(id,title,exe,created) VALUES(?,?,?,?)",(id,title,exe,datetime.datetime.now(datetime.timezone.utc).isoformat()))
         except sqlite3.IntegrityError:raise Invalid("Этот EXE уже добавлен.") from None
         return id
-    def import_steam(self,rows):
+    def import_steam(self,rows):return self.import_metadata("steam",rows)
+    def import_epic(self,rows):return self.import_metadata("epic",rows)
+    def import_metadata(self,source,rows):
+        if source not in {"steam","epic"}:raise Invalid("Неизвестный источник.")
         # Only caller-approved parsed previews are passed by the server.
         if not isinstance(rows,list) or len(rows)>2000:raise Invalid("Некорректный импорт.")
         added=0;duplicates=0
         with self.connect() as db:
             for r in rows:
                 appid=r.get("appid")
-                if not isinstance(appid,str) or not appid.isascii() or not appid.isdigit() or not 1<=len(appid)<=10 or appid.startswith("0"):raise Invalid("Некорректный AppID.")
+                if source=="steam":
+                    valid=isinstance(appid,str) and appid.isascii() and appid.isdigit() and 1<=len(appid)<=10 and not appid.startswith("0")
+                else:
+                    from .epic_local import validate_appname
+                    valid=validate_appname(appid)
+                if not valid:raise Invalid("Некорректный идентификатор.")
                 title=validate_title(r.get("title"))
                 cursor=db.execute("INSERT INTO games(id,title,created,source,external_id) VALUES(?,?,?,?,?) ON CONFLICT(source,external_id) WHERE external_id IS NOT NULL DO NOTHING",
-                    (uuid.uuid4().hex,title,datetime.datetime.now(datetime.timezone.utc).isoformat(),"steam",appid))
+                    (uuid.uuid4().hex,title,datetime.datetime.now(datetime.timezone.utc).isoformat(),source,appid))
                 added+=cursor.rowcount;duplicates+=1-cursor.rowcount
         return {"added":added,"duplicates":duplicates}
     def edit(self,id,title,favorite):

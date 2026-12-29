@@ -5,13 +5,16 @@ from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .core import Library, Invalid, validate_exe
 from .providers import list_providers
-from .steam_local import scan_manifest_directory
+from .steam_local import scan_manifest_directory as scan_steam
+from .epic_local import scan_manifest_directory as scan_epic
 WEB=Path(__file__).parent/"web"
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}
 
-def create_server(db,port=0,*,steam_directory_picker=None):
+def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=None):
     library=Library(db); token=secrets.token_urlsafe(32)
-    selections={}; steam_previews={}; lock=threading.Lock()
+    selections={}; previews={"steam":{},"epic":{}}; lock=threading.Lock()
+    scanner={"steam":scan_steam,"epic":scan_epic}
+    pickers={"steam":steam_directory_picker,"epic":epic_directory_picker}
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args): pass
         def send(self,code,body,mime):
@@ -39,35 +42,36 @@ def create_server(db,port=0,*,steam_directory_picker=None):
             if not self.access(True):return self.json(403,{"error":"Недопустимый запрос."})
             try:
                 n=int(self.headers.get("Content-Length","0"))
-                if not 0<n<=(32768 if urlsplit(self.path).path=="/api/steam/confirm" else 8192) or self.headers.get_content_type()!="application/json":raise Invalid("Некорректный запрос.")
+                if not 0<n<=(32768 if urlsplit(self.path).path=="/api/steam/confirm" else 270000 if urlsplit(self.path).path=="/api/epic/confirm" else 8192) or self.headers.get_content_type()!="application/json":raise Invalid("Некорректный запрос.")
                 data=json.loads(self.rfile.read(n))
                 if not isinstance(data,dict):raise Invalid("Некорректный запрос.")
                 p=urlsplit(self.path).path
-                allowed={"/api/add":{"title","selection"},"/api/edit":{"id","title","favorite"},"/api/remove":{"id"},"/api/launch":{"id"},"/api/choose":set(),"/api/setting":{"key","value"},"/api/steam/choose":set(),"/api/steam/confirm":{"preview","appids"}}
+                allowed={"/api/add":{"title","selection"},"/api/edit":{"id","title","favorite"},"/api/remove":{"id"},"/api/launch":{"id"},"/api/choose":set(),"/api/setting":{"key","value"},"/api/steam/choose":set(),"/api/steam/confirm":{"preview","appids"},"/api/epic/choose":set(),"/api/epic/confirm":{"preview","appids"}}
                 if p not in allowed or set(data)-allowed[p]:raise Invalid("Некорректный запрос.")
-                if p=="/api/steam/choose":
-                    if os.name!="nt" and steam_directory_picker is None:raise Invalid("Выбор папки доступен в Windows.")
+                if p in {"/api/steam/choose","/api/epic/choose"}:
+                    source=p.split("/")[2];picker=pickers[source]
+                    if os.name!="nt" and picker is None:raise Invalid("Выбор папки доступен в Windows.")
                     with lock:
-                        if steam_directory_picker is not None:
-                            selected=steam_directory_picker()
+                        if picker is not None:
+                            selected=picker()
                         else:
                             from tkinter import Tk,filedialog
                             r=Tk();r.withdraw()
-                            try: selected=filedialog.askdirectory(title="Выберите папку steamapps (только чтение)",mustexist=True)
+                            try: selected=filedialog.askdirectory(title="Выберите папку "+("steamapps" if source=="steam" else "Epic Manifests")+" (только чтение)",mustexist=True)
                             finally:r.destroy()
                         if not selected:return self.json(200,{"preview":None,"games":[],"skipped":0})
-                        result=scan_manifest_directory(selected)
-                        key=secrets.token_urlsafe(24);steam_previews.clear()
-                        steam_previews[key]=(time.monotonic()+600,{row["appid"]:row for row in result["games"]})
+                        result=scanner[source](selected)
+                        key=secrets.token_urlsafe(24);previews[source].clear()
+                        previews[source][key]=(time.monotonic()+600,{row["appid"]:row for row in result["games"]})
                     return self.json(200,{"preview":key,**result})
-                if p=="/api/steam/confirm":
-                    key=data.get("preview"); ids=data.get("appids")
+                if p in {"/api/steam/confirm","/api/epic/confirm"}:
+                    source=p.split("/")[2];key=data.get("preview"); ids=data.get("appids")
                     if not isinstance(key,str) or not isinstance(ids,list) or not ids or len(ids)>2000 or any(not isinstance(i,str) for i in ids) or len(set(ids))!=len(ids):raise Invalid("Некорректное подтверждение.")
                     with lock:
-                        record=steam_previews.pop(key,None)
+                        record=previews[source].pop(key,None)
                         if not record or time.monotonic()>record[0] or any(i not in record[1] for i in ids):raise Invalid("Предпросмотр недействителен.")
                         preview=record[1]
-                    return self.json(200,library.import_steam([preview[i] for i in ids]))
+                    return self.json(200,library.import_metadata(source,[preview[i] for i in ids]))
                 if p=="/api/choose":
                     if os.name!="nt":raise Invalid("Выбор EXE доступен в Windows.")
                     from tkinter import Tk,filedialog
