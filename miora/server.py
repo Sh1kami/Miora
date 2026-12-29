@@ -11,7 +11,7 @@ from .steam_local import scan_manifest_directory as scan_steam
 from .epic_local import scan_manifest_directory as scan_epic
 from .portable_backup import decode_backup,export_library,preview_library,import_library
 WEB=Path(__file__).parent/"web"
-ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}
+ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/hero-art.webp":("hero-art.webp","image/webp")}
 
 def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=None,steam_handoff=None):
     client=steam_handoff or SteamHandoff()
@@ -53,7 +53,7 @@ def create_server(db,port=0,*,steam_directory_picker=None,epic_directory_picker=
                 except Exception:return self.json(500,{"error":"Не удалось подготовить копию."})
             if p!="/api/state":return self.json(403,{"error":"Недопустимый запрос."})
             games=library.list()
-            self.json(200,{"games":games,"providers":list_providers(),"motion":library.setting("motion"),"started":library.setting("started")=="yes","nativePicker":os.name=="nt","steamHandoffEnabled":library.setting("steamHandoff")=="yes","steamHandoffPlatform":os.name=="nt",
+            self.json(200,{"games":games,"providers":list_providers(),"motion":library.setting("motion"),"started":library.setting("started")=="yes","artwork":library.setting("artwork")=="yes","nativePicker":os.name=="nt","steamHandoffEnabled":library.setting("steamHandoff")=="yes","steamHandoffPlatform":os.name=="nt",
                            "runtime":{"version":VERSION,"storage":"local-sqlite","databaseSchema":2,"records":len(games),"connectedAccounts":0,"networkProviders":False,"windowsVerified":False}})
         def do_POST(self):
             if not self.access(True):return self.json(403,{"error":"Недопустимый запрос."})

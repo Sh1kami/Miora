@@ -2,3 +2,16 @@
 [hidden]{display:none!important}
 #steamRows{max-height:45vh;overflow:auto;margin-bottom:14px}#steamRows label{display:flex;align-items:center;gap:12px;border-bottom:1px solid #9e9ecc35;padding:9px 2px;margin:0}#steamRows input{width:20px;height:20px;flex-shrink:0}.providers .card button{margin-top:8px}
 #backupRows{max-height:40vh;overflow:auto;line-height:1.6;padding-left:1.25rem;color:var(--muted)}input[type=file]{max-width:100%;min-height:44px;padding:.5rem;color:var(--ink)}
+/* Optional original concept art. Text/actions have independent contrast;
+   no decorative image is used as a text background, and it never animates. */
+.hero .hero-copy{min-width:0;position:relative;z-index:1}
+.hero.hero-with-art{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px, .75fr);align-items:center;justify-content:stretch;gap:24px;padding:24px;background:linear-gradient(137deg,#242b49,#2d2a4d);min-height:220px}
+.hero-with-art:after{display:none}
+.hero-with-art .hero-copy p{color:#c9cce5;max-width:48ch}
+.hero-figure{margin:0;position:relative;min-width:0;max-width:390px;width:100%;justify-self:end;overflow:hidden;border-radius:16px;border:1px solid #c2d1f04a;background:#1c1b39}
+.hero-figure img{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover}
+.hero-figure figcaption{position:absolute;left:9px;bottom:9px;right:9px;width:max-content;max-width:calc(100% - 18px);padding:6px 9px;border-radius:6px;color:#f1f4ff;background:#151629ee;border:1px solid #e5ecff24;font-size:11px;line-height:1.4}
+.artwork-setting{display:flex;align-items:center;gap:12px;min-height:42px;cursor:pointer}
+.artwork-setting input{width:20px;height:20px;accent-color:#a5f6df;flex:0 0 auto}
+@media(max-width:950px){.hero.hero-with-art{grid-template-columns:minmax(0,1fr);gap:18px}.hero-figure{justify-self:start;max-width:min(100%,350px)}}
+@media(max-width:480px){.hero.hero-with-art{padding:16px}.hero-figure{max-width:100%}}

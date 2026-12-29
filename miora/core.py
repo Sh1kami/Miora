@@ -98,14 +98,14 @@ class Library:
         with self.connect() as db:
             if not db.execute("DELETE FROM games WHERE id=?",(id,)).rowcount:raise Invalid("Запись не найдена.")
     def setting(self,key,value=None):
-        options={"started":{"yes","no"},"motion":{"off","soft","jelly"},"steamHandoff":{"yes","no"}}
+        options={"started":{"yes","no"},"motion":{"off","soft","jelly"},"steamHandoff":{"yes","no"},"artwork":{"yes","no"}}
         if key not in options:raise Invalid("Неизвестная настройка.")
         with self.connect() as db:
             if value is not None:
                 if value not in options[key]:raise Invalid("Некорректная настройка.")
                 db.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,value))
             row=db.execute("SELECT value FROM settings WHERE key=?",(key,)).fetchone()
-            return row[0] if row else ("soft" if key=="motion" else "no")
+            return row[0] if row else ({"motion":"soft","artwork":"yes"}.get(key,"no"))
     def launch(self,id):
         if os.name!="nt": raise Invalid("Запуск игр проверяется только на Windows.")
         with self.connect() as db:
